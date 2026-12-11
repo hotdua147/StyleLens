@@ -1,289 +1,375 @@
-# StyleLens — Website thời trang tích hợp AI tìm kiếm và gợi ý sản phẩm
+<div align="center">
 
-StyleLens là một cửa hàng thời trang trực tuyến (bản demo học tập) có hai tính năng AI chính:
+# StyleLens
 
-* **Tìm kiếm bằng hình ảnh** — tải lên một tấm ảnh, nhận về các sản phẩm giống nhất kèm % độ giống.
-* **Gợi ý sản phẩm** — sản phẩm tương tự (cùng vector đặc trưng) và gợi ý phối đồ khác loại kèm lý do.
+**An AI-powered fashion storefront with visual search and product recommendations**
 
-Ảnh được mã hóa bằng mô hình **Fashion-CLIP** thành vector 512 chiều; **Qdrant** tìm theo độ tương
-đồng cosine; đơn hàng lưu trong **SQLite** qua **ORM SQLAlchemy**. Giao diện **React (Vite)**, backend
-**FastAPI** phân lớp, chạy bằng **Docker Compose** hoặc chạy trực tiếp không cần Docker.
+![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-backend-009688?logo=fastapi&logoColor=white)
+![React](https://img.shields.io/badge/React-Vite-61DAFB?logo=react&logoColor=black)
+![Qdrant](https://img.shields.io/badge/Qdrant-vector%20DB-DC244C)
+![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-2.0-D71F00)
+![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
 
-> Bài tập lớn học phần Thiết kế web nâng cao — Trường Đại học Phenikaa, lớp N01_LT1.
+</div>
 
-## Mục lục
+StyleLens is a full-stack e-commerce demo for fashion. Shoppers can upload a photo and get the
+most visually similar products back, browse similar items, and receive outfit suggestions. Images are
+embedded with **Fashion-CLIP** into 512-dimensional vectors, searched by cosine similarity in
+**Qdrant**, and orders are persisted in **SQLite** through the **SQLAlchemy ORM**.
 
-* [Tính năng](#tính-năng)
-* [Kết quả đo](#kết-quả-đo)
-* [Kiến trúc](#kiến-trúc)
-* [Cài đặt và chạy](#cài-đặt-và-chạy)
-* [Nạp dữ liệu sản phẩm (bắt buộc)](#nạp-dữ-liệu-sản-phẩm-bắt-buộc)
-* [Biến môi trường](#biến-môi-trường)
-* [API](#api)
-* [Kiểm thử](#kiểm-thử)
-* [Cấu trúc thư mục](#cấu-trúc-thư-mục)
-* [Giới hạn](#giới-hạn)
-* [Dữ liệu và bản quyền](#dữ-liệu-và-bản-quyền)
+> A personal project exploring how visual search and recommendation models fit into a real
+> web application — from model inference and vector search to a production-style API and UI.
+> The user interface is in Vietnamese.
 
-## Tính năng
+---
 
-**Khách hàng**
+## Table of Contents
 
-* Tìm bằng ảnh: kéo thả, dán (Ctrl+V) hoặc chọn tệp JPG/PNG ≤ 5 MB; Top-K kết quả kèm hạng và % độ giống; lọc theo danh mục, khoảng giá.
-* Tìm theo tên trên thanh tiêu đề — gõ không dấu vẫn ra ("ao khoac" khớp "Áo khoác").
-* Sắp xếp theo độ phù hợp, giá, tên (đúng thứ tự chữ cái tiếng Việt), hàng mới; danh sách hiện dần 24 sản phẩm mỗi lần.
-* Trang sản phẩm: chọn size, **sản phẩm tương tự**, **gợi ý phối đồ** (mỗi món kèm lý do), sản phẩm đã xem gần đây.
-* Giỏ hàng có size, mã giảm giá (`GIAM10`, `CHAO50K`, `FREESHIP`), đặt hàng — **giá, phí giao và mức giảm do máy chủ tính**.
-* Tra cứu đơn bằng mã đơn + số điện thoại (chống dò mã); giao diện sáng/tối; đăng ký nhận tin.
+- [Features](#features)
+- [Performance](#performance)
+- [Architecture](#architecture)
+- [Tech Stack](#tech-stack)
+- [Getting Started](#getting-started)
+- [Loading Product Data](#loading-product-data)
+- [Configuration](#configuration)
+- [API Reference](#api-reference)
+- [Testing](#testing)
+- [Project Structure](#project-structure)
+- [Known Limitations](#known-limitations)
+- [Data and Licensing](#data-and-licensing)
+- [Author](#author)
 
-**Quản trị viên** (đăng nhập bằng mật khẩu)
+---
 
-* Thêm/cập nhật sản phẩm bằng ảnh — được mã hóa và tìm thấy ngay.
-* Quản lý đơn hàng: lọc theo trạng thái, đổi trạng thái theo đúng luồng (Mới → Đang giao → Hoàn tất, hoặc → Đã hủy), xem doanh thu.
+## Features
 
-## Kết quả đo
+### For shoppers
 
-Đo trên máy Ryzen 7 7800X3D · 32 GB RAM · RTX 5060 Ti 16 GB · Ubuntu 24.04, với 100.000 vector
-(25.000 ảnh H&M thật + vector giả lập). Cách đo từng bước: [`docs/NFR.md`](docs/NFR.md).
+| Feature | Description |
+|---|---|
+| **Visual search** | Drag and drop, paste (Ctrl+V) or select a JPG/PNG up to 5 MB; returns the top-K matches with rank and similarity score; filter by category and price range |
+| **Similar items** | Products closest to the current one in embedding space |
+| **Outfit suggestions** | Complementary items from other categories (e.g. top → trousers, jacket), each with a short explanation |
+| **Text search** | Accent-insensitive Vietnamese search in the header (`ao khoac` matches `Áo khoác`) |
+| **Sorting and paging** | Relevance, price, name (Vietnamese alphabetical order), newest; 24 items per page with "load more" |
+| **Cart and checkout** | Size selection, coupon codes (`GIAM10`, `CHAO50K`, `FREESHIP`); **prices, shipping and discounts are computed server-side** |
+| **Order tracking** | Look up an order by order code and phone number, with brute-force protection |
+| **Extras** | Recently viewed items, light/dark theme, newsletter sign-up |
 
-| Yêu cầu | Chỉ tiêu | Kết quả | |
-|---|---|---|---|
-| NFR-01 Độ trễ | API < 300 ms, truy vấn vector < 50 ms | Ở 55 request/giây: tìm bằng ảnh p95 **250 ms**, truy vấn vector p95 **20 ms** | Đạt |
-| NFR-02 Độ chính xác | Recall@10 ≥ 80% | **98,9%** (bộ mã hóa thủ công 88 chiều: 79,9%); Precision@10 74,3%; tìm lại cùng mẫu khác màu 73,1% | Đạt |
-| NFR-03 Mở rộng | 100.000+ vector, ≥ 50 request/giây | **55,1** request/giây trong chỉ tiêu độ trễ, tối đa đo được 72,3; 0 lỗi | Đạt |
-| NFR-04 Triển khai | Chạy bằng `docker compose up` | Chạy trên máy Ubuntu mới cài | Đạt |
-| NFR-05 Bảo trì | Coverage ≥ 70%, qua linter | Backend **95%**, front-end `src/lib/` ≥ 84%; ruff, ESLint sạch | Đạt |
+### For administrators (password-protected)
 
-Ở 72 request/giây p95 tìm bằng ảnh lên 420 ms — giới hạn tiếp theo là khâu mã hóa từng ảnh riêng lẻ.
-Tải được tạo trên cùng máy chạy hệ thống.
+- Add or update products with an image — the image is embedded and becomes searchable immediately.
+- Manage orders: filter by status, move orders through a validated state machine
+  (New → Shipping → Completed, or → Cancelled), and view revenue.
 
-## Kiến trúc
+---
 
+## Performance
+
+Measured on an AMD Ryzen 7 7800X3D · 32 GB RAM · NVIDIA RTX 5060 Ti 16 GB · Ubuntu 24.04, with
+**100,000 vectors** (25,000 real H&M product images plus synthetic vectors). The full methodology is
+in [`docs/NFR.md`](docs/NFR.md).
+
+| Requirement | Target | Result | Status |
+|---|---|---|:---:|
+| **NFR-01** Latency | API < 300 ms, vector query < 50 ms | At 55 req/s: image search p95 **250 ms**, vector query p95 **20 ms** | ✅ |
+| **NFR-02** Accuracy | Recall@10 ≥ 80% | **98.9%** (hand-crafted 88-dim baseline: 79.9%); Precision@10 74.3%; same product in another colour 73.1% | ✅ |
+| **NFR-03** Scalability | 100,000+ vectors, ≥ 50 req/s | **55.1 req/s** within the latency target, 72.3 req/s peak, 0 errors | ✅ |
+| **NFR-04** Deployability | Runs with `docker compose up` | Verified on a fresh Ubuntu install | ✅ |
+| **NFR-05** Maintainability | Coverage ≥ 70%, lint clean | Backend **95%**, front-end `src/lib/` ≥ 84%; ruff and ESLint clean | ✅ |
+
+At 72 req/s, image-search p95 rises to 420 ms; the next bottleneck is per-request image encoding.
+The load generator ran on the same machine as the system under test.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart TB
+    UI["React SPA (Vite)<br/>7 pages · cart in localStorage"]
+    API["FastAPI<br/>routers → core → store"]
+    ENC["Fashion-CLIP encoder<br/>(CPU or GPU)"]
+    VS["QdrantStore<br/>+ in-memory catalog index"]
+    OS["OrderStore<br/>SQLAlchemy 2.0 ORM"]
+    Q[("Qdrant<br/>HNSW · cosine")]
+    S[("SQLite<br/>orders · order_items<br/>order_history · newsletter")]
+
+    UI -- "HTTP /api/v1 (Nginx or Vite proxy)" --> API
+    API --> ENC
+    API --> VS --> Q
+    API --> OS --> S
 ```
-┌──────────────────────────────┐
-│  React SPA (Vite)             │  frontend/src — 7 trang, giỏ hàng ở localStorage
-└──────────────┬───────────────┘
-               │ HTTP /api/v1/..., /health  (Nginx khi chạy Docker, Vite proxy khi chạy dev)
-               ▼
-┌──────────────────────────────┐
-│  FastAPI                      │  routers/  →  core/ (nghiệp vụ, thuần Python)  →  store/
-│  Fashion-CLIP (CPU hoặc GPU)  │  phụ thuộc được tiêm qua deps.py (Depends)
-└───────┬───────────────┬──────┘
-        │ VectorStore   │ OrderStore
-        ▼               ▼
-┌────────────────┐  ┌──────────────────────────────────┐
-│ QdrantStore    │  │ SQLite qua ORM SQLAlchemy 2.0     │
-│ + chỉ mục danh │  │ orders · order_items ·            │
-│ mục trong RAM  │  │ order_history · newsletter        │
-└───────┬────────┘  └──────────────────────────────────┘
-        ▼
-┌──────────────────────────────┐
-│  Qdrant (HNSW, cosine)        │
-└──────────────────────────────┘
-```
 
-* **Mỗi loại dữ liệu ở loại kho phù hợp:** sản phẩm và vector ở Qdrant (tìm theo độ giống); đơn hàng là dữ liệu quan hệ (giao dịch, khóa ngoại) ở SQLite; giỏ hàng của khách chưa đăng nhập ở trình duyệt.
-* **Interface tách khỏi cài đặt:** `ImageEncoder` (`FashionClipEncoder` 512 chiều / `SimpleEncoder` 88 chiều) và `VectorStore` (`QdrantStore` / `MemoryStore`) — kiểm thử hợp đồng bảo đảm hai cài đặt cho cùng kết quả.
-* **Chỉ mục danh mục trong bộ nhớ** (`store/catalog_index.py`): duyệt, sắp xếp, lọc theo tên không phải đọc lại cả kho Qdrant mỗi lượt; dựng lại ở nền khi hết hạn.
-* **Không tin dữ liệu từ trình duyệt:** backend tự tính giá, kiểm tra mã giảm giá, máy trạng thái đơn, giới hạn số lần đăng nhập/tra cứu sai.
+**Design principles**
 
-## Cài đặt và chạy
+- **Right store for each kind of data** — products and embeddings in Qdrant (similarity search);
+  orders in SQLite (relational data with transactions and foreign keys); the guest cart in the browser.
+- **Interfaces over implementations** — `ImageEncoder` (`FashionClipEncoder`, 512-dim, or
+  `SimpleEncoder`, 88-dim) and `VectorStore` (`QdrantStore` or `MemoryStore`). Contract tests ensure
+  both store implementations return identical results.
+- **Layered backend** — HTTP routers, pure-Python business logic in `core/`, persistence in `store/`,
+  with dependencies injected through FastAPI `Depends`.
+- **In-memory catalog index** (`store/catalog_index.py`) — browsing, sorting and text filtering no
+  longer scan the whole Qdrant collection on every request; the index is rebuilt in the background
+  when it expires.
+- **Never trust the client** — the server recomputes prices, validates coupons, enforces the order
+  state machine and rate-limits failed logins and order lookups.
 
-Yêu cầu: **Docker + Docker Compose** (cách 1), hoặc **Python 3.12, Node.js 20+** (cách 2). Cả hai cách
-đều cần [nạp dữ liệu sản phẩm](#nạp-dữ-liệu-sản-phẩm-bắt-buộc) một lần.
+---
+
+## Tech Stack
+
+| Layer | Technologies |
+|---|---|
+| Front-end | React, Vite, React Router, `node:test` |
+| Backend | Python 3.12, FastAPI, Pydantic, Uvicorn |
+| AI model | Fashion-CLIP (`patrickjohncyh/fashion-clip`), PyTorch, Hugging Face Transformers |
+| Vector search | Qdrant (HNSW index, cosine distance) |
+| Relational data | SQLite via SQLAlchemy 2.0 ORM |
+| Quality | pytest, coverage.py, ruff, ESLint, Locust (load testing) |
+| Deployment | Docker Compose (Nginx, API, Qdrant) |
+
+---
+
+## Getting Started
+
+### Prerequisites
+
+- **Option A:** Docker and Docker Compose
+- **Option B:** Python 3.12 and Node.js 20+ (an NVIDIA GPU is optional)
+
+Both options require [loading product data](#loading-product-data) once.
 
 ```bash
 git clone https://github.com/hotdua147/ThietKeWebNC.git
 cd ThietKeWebNC
 ```
 
-### Cách 1 — Docker Compose
+### Option A — Docker Compose
 
 ```bash
-ADMIN_PASSWORD=<mật-khẩu> docker compose up --build -d
+ADMIN_PASSWORD=<your-password> docker compose up --build -d
 ```
 
-| Địa chỉ | Nội dung |
+| URL | Service |
 |---|---|
-| <http://localhost:5173> | Trang web |
-| <http://localhost:8000/docs> | Tài liệu API (Swagger) |
+| http://localhost:5173 | Web application |
+| http://localhost:8000/docs | Interactive API docs (Swagger UI) |
 
-Image `api` dùng PyTorch bản CPU và tải sẵn mô hình lúc build (~2 GB, chạy không cần mạng).
+The `api` image uses the CPU build of PyTorch and downloads the model at build time (~2 GB image,
+runs offline).
 
 ```bash
-docker compose down        # dừng, giữ dữ liệu
-docker compose down -v     # dừng và xóa sản phẩm, đơn hàng
+docker compose down        # stop and keep data
+docker compose down -v     # stop and delete products and orders
 ```
 
-### Cách 2 — Chạy trực tiếp, không cần Docker
+### Option B — Run locally without Docker
 
-Dùng 3 terminal.
+Use three terminals.
 
-**Terminal 1 — Qdrant**
+**1. Qdrant**
 
 ```bash
 mkdir -p ~/qdrant && cd ~/qdrant
 wget https://github.com/qdrant/qdrant/releases/latest/download/qdrant-x86_64-unknown-linux-gnu.tar.gz
 tar xzf qdrant-x86_64-unknown-linux-gnu.tar.gz
-QDRANT__TELEMETRY_DISABLED=true ./qdrant          # lắng nghe ở cổng 6333
+QDRANT__TELEMETRY_DISABLED=true ./qdrant          # listens on port 6333
 ```
 
-**Terminal 2 — Backend**
+**2. Backend**
 
 ```bash
 cd backend
 python3.12 -m venv .venv && source .venv/bin/activate
-pip install torch --index-url https://download.pytorch.org/whl/cu128   # GPU NVIDIA; máy không GPU: .../whl/cpu
+pip install torch --index-url https://download.pytorch.org/whl/cu128   # NVIDIA GPU; CPU only: .../whl/cpu
 pip install -r requirements.txt -r requirements-ml.txt
-export ENCODER=fashionclip ENCODER_DEVICE=cuda                          # không GPU: ENCODER_DEVICE=cpu
-ADMIN_PASSWORD=<mật-khẩu> uvicorn app.main:app --host 0.0.0.0 --port 8000
+export ENCODER=fashionclip ENCODER_DEVICE=cuda                          # CPU only: ENCODER_DEVICE=cpu
+ADMIN_PASSWORD=<your-password> uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
 
-Máy yếu hoặc chưa muốn cài PyTorch: `ENCODER=simple` (bộ mã hóa thủ công 88 chiều). Không có Qdrant:
-`STORE_BACKEND=memory` (sản phẩm giữ trong RAM, mất khi dừng).
+> **Tip:** on low-spec machines, or without PyTorch, use `ENCODER=simple` (88-dim hand-crafted
+> features). To run without Qdrant, use `STORE_BACKEND=memory` (products are kept in RAM and lost on
+> restart).
 
-**Terminal 3 — Front-end**
+**3. Front-end**
 
 ```bash
 cd frontend
 npm install
-npm run dev                # http://localhost:5173 — Vite tự chuyển /api sang cổng 8000
+npm run dev                # http://localhost:5173 — Vite proxies /api to port 8000
 ```
 
-## Nạp dữ liệu sản phẩm (bắt buộc)
+---
 
-Cửa hàng chỉ dùng ảnh thật từ bộ **[H&M Personalized Fashion Recommendations](https://www.kaggle.com/competitions/h-and-m-personalized-fashion-recommendations/data)**
-(Kaggle). Kho mã nguồn **không kèm ảnh** vì điều khoản cuộc thi không cho phân phối lại.
+## Loading Product Data
 
-1. Tải bộ dữ liệu (cần tài khoản Kaggle và đồng ý điều khoản cuộc thi). Chỉ cần `articles.csv`,
-   thư mục `images/` (~30 GB) và — tùy chọn, để lấy giá thật — `transactions_train.csv`.
-2. Chạy công cụ nạp khi Qdrant đang chạy:
+The store uses real product photos from the
+[**H&M Personalized Fashion Recommendations**](https://www.kaggle.com/competitions/h-and-m-personalized-fashion-recommendations/data)
+dataset on Kaggle. **Images are not included in this repository**, because the competition terms do
+not allow redistribution.
+
+1. Download the dataset (a Kaggle account and acceptance of the competition rules are required). You
+   need `articles.csv` and the `images/` folder (~30 GB); `transactions_train.csv` is optional and
+   provides real prices.
+2. With Qdrant running, run the importer:
 
 ```bash
-# Cách 1 (Docker)
-docker compose run --rm -v "/duong/dan/hm:/data/hm:ro" api \
+# Option A (Docker)
+docker compose run --rm -v "/path/to/hm:/data/hm:ro" api \
     python -m app.import_hm --data /data/hm --per-category 200
 
-# Cách 2 (không Docker, trong thư mục backend, đã kích hoạt .venv)
-python -m app.import_hm --data /duong/dan/hm --per-category 400 --batch-size 128 --workers 12
+# Option B (local, from backend/ with the virtual environment active)
+python -m app.import_hm --data /path/to/hm --per-category 400 --batch-size 128 --workers 12
 ```
 
-| Tùy chọn | Ý nghĩa |
+| Option | Description |
 |---|---|
-| `--per-category N` | Số sản phẩm tối đa mỗi danh mục (áo thun, sơ mi, váy, quần, áo khoác) |
-| `--batch-size N` | Số ảnh mỗi lô gửi bộ mã hóa (GPU 16 GB: 128–256) |
-| `--workers N` | Số luồng đọc, giải mã ảnh song song |
-| `--transactions <tệp>` | Lấy giá trung bình từ lịch sử mua |
-| `--dry-run` | Xem trước sẽ nạp gì, không ghi |
+| `--per-category N` | Maximum products per category (T-shirts, shirts, dresses, trousers, jackets) |
+| `--batch-size N` | Images per encoder batch (16 GB GPU: 128–256) |
+| `--workers N` | Threads for parallel image decoding |
+| `--transactions <file>` | Use average prices from the purchase history |
+| `--dry-run` | Preview what would be imported without writing |
 
-Công cụ ánh xạ loại sản phẩm H&M vào 5 danh mục (bỏ giày, phụ kiện), mỗi mẫu một màu, đệm ảnh thành
-hình vuông nền trắng rồi mã hóa theo lô. SKU dạng `HM-<mã 10 số>` nên chạy lại không tạo trùng.
+The importer maps H&M product types to the five store categories (shoes and accessories are
+skipped), keeps one colour per product, pads images to a white square and encodes them in batches.
+SKUs follow the form `HM-<10-digit article id>`, so re-running the import never creates duplicates.
 
-## Biến môi trường
+---
 
-| Biến | Mặc định | Ý nghĩa |
+## Configuration
+
+| Variable | Default | Description |
 |---|---|---|
-| `ENCODER` | `fashionclip` | `fashionclip` (512 chiều) hoặc `simple` (88 chiều) |
-| `ENCODER_DEVICE` | `cpu` | `cuda` nếu có GPU NVIDIA |
-| `FASHION_CLIP_MODEL` | `patrickjohncyh/fashion-clip` | Mô hình trên HuggingFace |
-| `STORE_BACKEND` | `qdrant` | `qdrant` hoặc `memory` |
-| `QDRANT_HOST` / `QDRANT_PORT` | `localhost` / `6333` | Kết nối Qdrant |
-| `CATALOG_INDEX_TTL` | `10` | Số giây trước khi chỉ mục danh mục trong RAM được dựng lại (thay đổi từ tiến trình khác hiện chậm tối đa chừng này) |
-| `ORDERS_DB_PATH` | `data/stylelens.sqlite3` | Tệp SQLite đơn hàng và email nhận tin |
-| `ADMIN_PASSWORD` | `stylelens-admin` | Mật khẩu quản trị — **bắt buộc đổi khi đưa lên mạng** |
-| `ADMIN_TOKEN_SECRET` | ngẫu nhiên mỗi lần khởi động | Khóa ký token; đặt cố định để phiên không mất khi khởi động lại |
-| `ADMIN_TOKEN_TTL` / `LOGIN_MAX_FAILURES` | `28800` / `5` | Hạn token (giây); số lần đăng nhập sai trước khi khóa 15 phút |
-| `LOOKUP_MAX_FAILURES` / `LOOKUP_WINDOW_SECONDS` | `10` / `900` | Giới hạn tra cứu đơn sai |
-| `CORS_ORIGINS` | `*` | Nguồn được gọi API trực tiếp (không cần khi đi qua proxy) |
-| `VITE_BACKEND_PORT` (front-end) | `8000` | Cổng backend cho proxy của Vite |
+| `ENCODER` | `fashionclip` | `fashionclip` (512-dim) or `simple` (88-dim) |
+| `ENCODER_DEVICE` | `cpu` | `cuda` to run the model on an NVIDIA GPU |
+| `FASHION_CLIP_MODEL` | `patrickjohncyh/fashion-clip` | Hugging Face model id |
+| `STORE_BACKEND` | `qdrant` | `qdrant` or `memory` |
+| `QDRANT_HOST` / `QDRANT_PORT` | `localhost` / `6333` | Qdrant connection |
+| `CATALOG_INDEX_TTL` | `10` | Seconds before the in-memory catalog index is rebuilt; changes made by other processes appear within this time |
+| `ORDERS_DB_PATH` | `data/stylelens.sqlite3` | SQLite file for orders and newsletter sign-ups |
+| `ADMIN_PASSWORD` | `stylelens-admin` | Admin password — **must be changed before any public deployment** |
+| `ADMIN_TOKEN_SECRET` | random per start | Token signing key; set a fixed value to keep sessions across restarts |
+| `ADMIN_TOKEN_TTL` / `LOGIN_MAX_FAILURES` | `28800` / `5` | Token lifetime (seconds); failed logins before a 15-minute lockout |
+| `LOOKUP_MAX_FAILURES` / `LOOKUP_WINDOW_SECONDS` | `10` / `900` | Rate limit for failed order lookups |
+| `CORS_ORIGINS` | `*` | Origins allowed to call the API directly (not needed behind the proxy) |
+| `VITE_BACKEND_PORT` (front-end) | `8000` | Backend port used by the Vite dev proxy |
 
-## API
+---
 
-Mọi đường dẫn có tiền tố `/api/v1` (trừ `/health`). Lỗi luôn có dạng `{"detail": "thông báo tiếng Việt"}`.
-Endpoint quản trị cần header `Authorization: Bearer <token>`. Tài liệu đầy đủ, thử trực tiếp tại `/docs`.
+## API Reference
 
-| Method | Endpoint | Mô tả |
+All endpoints are prefixed with `/api/v1`, except `/health`. Errors are returned as
+`{"detail": "<message>"}` (messages are in Vietnamese). Admin endpoints require
+`Authorization: Bearer <token>`. Full interactive documentation is available at `/docs`.
+
+| Method | Endpoint | Description |
 |---|---|---|
-| GET | `/health` | Trạng thái API, Qdrant, bộ mã hóa đang dùng |
-| POST | `/search/image` | Tìm bằng ảnh (multipart `file`, `top_k`, `category`, `min_price`, `max_price`, `q`, `sort`) |
-| GET | `/items` | Duyệt danh mục: `q`, `category`, `min_price`, `max_price`, `source`, `sort`, `offset`, `limit`, `skus` |
-| GET | `/items/{sku}` | Chi tiết sản phẩm |
-| GET | `/items/{sku}/similar` | Sản phẩm tương tự |
-| GET | `/items/{sku}/outfit` | Gợi ý phối đồ, mỗi món kèm `match` và `reason` |
-| POST | `/orders` | Đặt hàng — giá, phí giao, mức giảm do backend tính |
-| POST | `/orders/quote` | Tính thử tổng tiền và mã giảm giá, chưa tạo đơn |
-| POST | `/orders/lookup` | Tra cứu đơn bằng mã + số điện thoại |
-| POST | `/newsletter` | Đăng ký nhận tin |
-| POST | `/admin/login` | Đăng nhập → `{token, expires_at}` |
-| GET | `/admin/me` | Kiểm tra token |
-| POST | `/admin/items` | Thêm/cập nhật sản phẩm kèm ảnh |
-| DELETE | `/admin/items/{sku}` | Xóa sản phẩm do quản trị viên thêm |
-| GET | `/admin/orders` | Danh sách đơn, số đơn theo trạng thái, doanh thu |
-| PATCH | `/admin/orders/{id}` | Đổi trạng thái (sai luồng → 409) |
-| DELETE | `/admin/orders/{id}` | Xóa đơn |
+| `GET` | `/health` | API status, Qdrant status and active encoder |
+| `POST` | `/search/image` | Visual search (multipart `file`, `top_k`, `category`, `min_price`, `max_price`, `q`, `sort`) |
+| `GET` | `/items` | Browse the catalog (`q`, `category`, `min_price`, `max_price`, `source`, `sort`, `offset`, `limit`, `skus`) |
+| `GET` | `/items/{sku}` | Product details |
+| `GET` | `/items/{sku}/similar` | Similar items |
+| `GET` | `/items/{sku}/outfit` | Outfit suggestions, each with `match` score and `reason` |
+| `POST` | `/orders` | Place an order — prices, shipping and discounts computed server-side |
+| `POST` | `/orders/quote` | Price preview with coupon, without creating an order |
+| `POST` | `/orders/lookup` | Look up an order by code and phone number |
+| `POST` | `/newsletter` | Newsletter sign-up |
+| `POST` | `/admin/login` | Sign in → `{token, expires_at}` |
+| `GET` | `/admin/me` | Validate the current token |
+| `POST` | `/admin/items` | Create or update a product with an image |
+| `DELETE` | `/admin/items/{sku}` | Delete an admin-created product |
+| `GET` | `/admin/orders` | Orders, counts by status and revenue |
+| `PATCH` | `/admin/orders/{id}` | Change order status (`409` on an invalid transition) |
+| `DELETE` | `/admin/orders/{id}` | Delete an order |
 
-`sort`: `relevance` (mặc định), `newest`, `price-asc`, `price-desc`, `name-asc`.
+Supported `sort` values: `relevance` (default), `newest`, `price-asc`, `price-desc`, `name-asc`.
 
-## Kiểm thử
+---
+
+## Testing
 
 ```bash
+# Backend — 129 tests; 3 tests that need the real model are skipped by default
 cd backend
-python -m pytest tests -q                       # 129 bài; 3 bài cần mô hình thật tự bỏ qua
-python -m pytest tests --cov=app                # độ bao phủ
-RUN_FASHION_CLIP=1 HM_DATA_DIR=/duong/dan/hm python -m pytest tests/test_embedding.py -v   # Fashion-CLIP thật
+python -m pytest tests -q
+python -m pytest tests --cov=app                                         # coverage report
+RUN_FASHION_CLIP=1 HM_DATA_DIR=/path/to/hm python -m pytest tests/test_embedding.py -v   # real Fashion-CLIP
 
+# Front-end — 52 tests
 cd ../frontend
-npm test                                        # 52 bài
+npm test
 ```
 
-| Tệp | Số bài | Nội dung |
-|---|---|---|
-| `test_core.py` | 32 | Kiểm tra tệp tải lên, bộ mã hóa, xếp hạng cosine, lọc, `MemoryStore` |
-| `test_shop_core.py` | 33 | Tìm chữ tiếng Việt, sắp xếp, đơn hàng, máy trạng thái, ORM (giao dịch, khóa ngoại, di trú), khởi động nhiều tiến trình, token, phối đồ, mã giảm giá |
-| `test_api.py` | 28 | Endpoint HTTP thật qua `TestClient` |
-| `test_catalog_index.py` | 8 | Chỉ mục danh mục: so với cách cũ trên 3.000+ tổ hợp, TTL, dựng lại ở nền |
-| `test_import_hm.py` | 8 | Công cụ nạp H&M, đọc ảnh song song cho cùng kết quả |
-| `test_embedding.py` | 7 (+3) | Fashion-CLIP với mô hình giả; +3 bài với mô hình thật trên ảnh H&M |
-| `test_qdrant_store.py` | 5 | Kiểm thử hợp đồng `QdrantStore` — `MemoryStore` |
-| `test_nfr.py` | 5 | Công cụ đo Recall@K, sinh vector, tổng hợp kết quả Locust |
+| Test file | Tests | Scope |
+|---|---:|---|
+| `test_core.py` | 32 | Upload validation, encoders, cosine ranking, filtering, `MemoryStore` |
+| `test_shop_core.py` | 33 | Vietnamese text search, sorting, orders, state machine, ORM (transactions, foreign keys, migration), multi-process start-up, tokens, outfits, coupons |
+| `test_api.py` | 28 | End-to-end HTTP tests through FastAPI `TestClient` |
+| `test_catalog_index.py` | 8 | Catalog index equivalence on 3,000+ query combinations, TTL, background rebuild |
+| `test_import_hm.py` | 8 | H&M importer; parallel loading yields identical results |
+| `test_embedding.py` | 7 (+3) | Fashion-CLIP with a stub model; +3 tests with the real model on H&M images |
+| `test_qdrant_store.py` | 5 | Contract tests: `QdrantStore` vs `MemoryStore` |
+| `test_nfr.py` | 5 | Recall@K computation, synthetic vectors, Locust result aggregation |
 
-Đo yêu cầu phi chức năng (Recall@10, 100.000 vector, load test Locust): xem [`docs/NFR.md`](docs/NFR.md).
+Non-functional measurements (Recall@10, 100,000-vector load test with Locust) are documented in
+[`docs/NFR.md`](docs/NFR.md).
 
-## Cấu trúc thư mục
+---
+
+## Project Structure
 
 ```
-├── docker-compose.yml        # 3 service: qdrant, api, web
-├── backend/                  # FastAPI — xem backend/README.md
+.
+├── docker-compose.yml        # services: qdrant, api, web
+├── backend/                  # FastAPI application (see backend/README.md)
 │   ├── app/
-│   │   ├── routers/          # endpoint HTTP
-│   │   ├── core/             # nghiệp vụ thuần Python: tìm kiếm, đơn hàng, phối đồ, mã hóa ảnh…
-│   │   ├── store/            # QdrantStore, MemoryStore, chỉ mục danh mục, OrderStore (ORM)
-│   │   └── import_hm.py      # công cụ nạp ảnh H&M
-│   ├── nfr/                  # công cụ đo NFR: eval_recall, seed_vectors, locustfile
+│   │   ├── routers/          # HTTP endpoints
+│   │   ├── core/             # pure-Python business logic: search, orders, outfits, encoders
+│   │   ├── store/            # QdrantStore, MemoryStore, catalog index, OrderStore (ORM)
+│   │   └── import_hm.py      # H&M dataset importer
+│   ├── nfr/                  # NFR tooling: eval_recall, seed_vectors, locustfile
 │   ├── tests/
 │   └── Dockerfile
-├── frontend/                 # React + Vite — xem frontend/README.md
+├── frontend/                 # React + Vite application (see frontend/README.md)
 │   ├── src/                  # pages/, components/, context/, hooks/, lib/
 │   ├── tests/
-│   └── Dockerfile, nginx.conf
+│   ├── Dockerfile
+│   └── nginx.conf
 └── docs/
-    ├── NFR.md                # hướng dẫn và kết quả đo yêu cầu phi chức năng
-    └── SPRINTS.md            # nhật ký các vòng lặp phát triển
+    ├── NFR.md                # non-functional requirement measurements
+    └── SPRINTS.md            # development iteration log
 ```
 
-## Giới hạn
+---
 
-* Quản trị dùng **một mật khẩu chung**, chưa có tài khoản, phân quyền, nhật ký thao tác. Khi đưa lên mạng phải đặt `ADMIN_PASSWORD`, chạy sau HTTPS và chỉ mở cổng của Nginx.
-* Giới hạn đăng nhập/tra cứu sai lưu trong bộ nhớ của từng tiến trình; chạy nhiều máy chủ cần kho dùng chung (ví dụ Redis). SQLite phù hợp một máy chủ; tải lớn nên chuyển sang PostgreSQL.
-* Trên ~55 request/giây độ trễ tìm bằng ảnh vượt 300 ms; tìm theo tên trên 100.000 sản phẩm vẫn duyệt tuần tự (~0,1 s).
-* Gợi ý phối đồ dựa trên quy tắc màu và họa tiết, chưa học từ dữ liệu; danh mục chưa có giày, phụ kiện.
-* Không có thanh toán thật, quản lý tồn kho, tài khoản khách hàng.
+## Known Limitations
 
-## Dữ liệu và bản quyền
+- **Single shared admin password** — no user accounts, roles or audit log. For any public deployment,
+  set `ADMIN_PASSWORD`, serve over HTTPS and expose only the Nginx port.
+- **Per-process rate limiting** — failed-login and lookup counters live in each process's memory; a
+  multi-server deployment needs a shared store (e.g. Redis). SQLite suits a single server;
+  PostgreSQL is recommended under heavier load.
+- **Throughput ceiling** — above ~55 req/s, image-search latency exceeds 300 ms; text search over
+  100,000 products is still a linear scan (~0.1 s).
+- **Rule-based outfits** — suggestions use colour and pattern rules rather than a learned model; the
+  catalog has no shoes or accessories.
+- **Demo scope** — no real payments, inventory management or customer accounts.
 
-* Ảnh sản phẩm từ bộ dữ liệu H&M (Kaggle) **chỉ dùng cho học tập và nghiên cứu** theo điều khoản cuộc thi — không đưa vào kho mã nguồn, không dùng thương mại.
-* Mô hình [Fashion-CLIP](https://huggingface.co/patrickjohncyh/fashion-clip) — P. J. Chia và cộng sự, *Scientific Reports*, 2022.
+---
 
-## Tác giả
+## Data and Licensing
 
-Trần Công Thành Đạt — Trường Đại học Phenikaa, lớp N01_LT1. Giảng viên hướng dẫn: thầy Trịnh Thanh Bình.
+- Product images from the H&M dataset (Kaggle) may be used **for research and education only**,
+  under the competition terms. They are not stored in this repository and must not be used
+  commercially.
+- [Fashion-CLIP](https://huggingface.co/patrickjohncyh/fashion-clip) — P. J. Chia et al.,
+  *Contrastive language and vision learning of general fashion concepts*, *Scientific Reports*, 2022.
+
+---
+
+## Author
+
+**Trần Công Thành Đạt** — [@hotdua147](https://github.com/hotdua147)
